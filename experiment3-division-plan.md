@@ -46,12 +46,12 @@ experiment3/
 **建议对外接口：**
 
 ```cpp
-int findCity(const string& name) const;
-bool addCity(const string& name);
+int findCity(const std::string& name) const;
+bool addCity(const std::string& name);
 bool addRoute(int from, int to, TransportMode mode, int cost);
 int getCost(int from, int to, TransportMode mode) const;
 int getCityCount() const;
-string getCityName(int id) const;
+std::string getCityName(int id) const;
 ```
 
 **模块边界：**只负责图数据的存储和查询，不实现 Dijkstra 算法。
@@ -138,7 +138,7 @@ A市 --公路（50元）--> C市 --航空（80元）--> B市
 **建议对外接口：**
 
 ```cpp
-bool loadGraph(const string& filename, Graph& graph);
+bool loadGraph(const std::string& filename, Graph& graph);
 ```
 
 **主程序调用顺序：**
@@ -175,3 +175,60 @@ bool loadGraph(const string& filename, Graph& graph);
 - `preInfo[v]` 表示“前往城市 `v` 的前驱城市及其到 `v` 的交通方式”。
 - 每人只修改自己负责的文件；公共接口需要变更时，必须先由全组确认。
 - 每位成员在合并代码前完成本模块自测，最终共同验证混合交通、直达、中转、不可达和非法输入等场景。
+
+## 六、代码规范
+
+### 1. 语言与文件组织
+
+- 统一使用 C++11 或更高版本，全组保持编译器和编译参数一致。
+- 源文件统一使用 UTF-8 编码，文件名采用小写字母和下划线，如 `file_io.cpp`。
+- 每个模块由同名头文件和源文件组成；头文件只放类型、常量及函数声明，具体实现放在 `.cpp` 文件中。
+- 头文件使用包含保护宏，防止重复包含；不在头文件中书写 `using namespace std;`。
+- 标准库类型统一添加 `std::` 前缀，例如 `std::string`。
+
+### 2. 命名规范
+
+- 类、结构体和枚举类型使用大驼峰命名，如 `Graph`、`TransportMode`、`PreInfo`。
+- 函数和普通变量使用小驼峰命名，如 `addRoute`、`findCity`、`minCost`、`cityCount`。
+- 常量、宏和枚举值使用全大写加下划线，如 `INF`、`ROAD`、`RAILWAY`、`AIR`。
+- 名称应表达实际含义，除短循环中的 `i`、`j` 外，不使用 `a`、`b`、`temp` 等无意义名称。
+- 同一概念保持同一叫法，不混用“顶点编号”“城市编号”等多个变量名称。
+
+### 3. 排版规范
+
+- 使用 4 个空格缩进，不使用 Tab。
+- 全组统一大括号风格；即使 `if`、`for`、`while` 只有一条语句，也保留大括号。
+- 每行只写一条语句，在二元运算符两侧保留空格。
+- 指针和引用符号统一靠近类型，例如 `const Graph& graph`、`int* dist`。
+- 不提交被注释掉的废弃代码和无关的调试输出。
+
+### 4. 函数与接口规范
+
+- 一个函数只承担一项明确职责，过长的算法逻辑应拆分为有意义的辅助函数。
+- 只读对象使用常量引用传参，如 `const Graph& graph`，避免不必要的复制和修改。
+- 公共接口应检查城市编号、费用、数组长度和文件打开状态，失败时返回明确状态或给出清晰提示。
+- 不使用可被多个模块随意修改的全局变量；模块间仅通过已约定的函数接口传递数据。
+- 修改公共函数的名称、参数或返回值前，必须同步修改头文件、调用位置和本文档。
+
+### 5. 数据结构与内存规范
+
+- 图、Dijkstra 算法和路径逆转栈按照实验要求自行实现，不直接使用现成容器或算法替代核心实现。
+- 动态数组使用 `new[]` 申请时必须使用 `delete[]` 释放，禁止混用 `delete`。
+- `Graph` 中动态申请的邻接矩阵由 `Graph` 统一释放；未实现深拷贝前，不得随意复制 `Graph` 对象。
+- 访问数组前检查下标范围，指针使用前检查是否为空。
+- 前驱数组初始化时统一设置 `preVex = -1`、`transportMode = TransportMode::NONE`。
+- 计算 `dist[u] + cost` 前，先确认节点已可达且路线存在，避免对 `INF` 运算造成溢出。
+
+### 6. 注释规范
+
+- 对图的存储方式、Dijkstra 松弛过程、前驱记录和栈逆转路径等关键代码添加简明注释。
+- 注释重点说明设计意图、前置条件和特殊处理，不逐行复述代码。
+- 公共函数应说明参数含义、返回值和异常或失败情况。
+- 修改代码后同步更新相关注释，禁止保留与当前实现不一致的说明。
+
+### 7. 提交前检查
+
+- 代码能够独立编译，无影响运行的警告和错误。
+- 已完成本模块自测，不提交临时调试代码、编译产物或测试输出文件。
+- 不修改其他成员负责的模块；确需修改时，先沟通并确认接口影响。
+- 最终合并后统一检查代码格式，并使用完整数据验证最低费用、具体路线和交通方式输出。

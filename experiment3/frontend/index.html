@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#123d31">
+    <title>城际交通规划与导航</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="demo-data.js" defer></script>
+    <script src="app.js" defer></script>
+</head>
+<body>
+    <header class="site-header">
+        <div class="shell header-inner">
+            <a class="brand" href="./index.html" aria-label="城际交通首页">
+                <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+                城际交通
+            </a>
+            <span class="data-label" id="data-label">示例数据</span>
+        </div>
+    </header>
+
+    <main class="shell">
+        <div class="intro">
+            <h1>城际交通规划与导航</h1>
+            <p>在公路、铁路和航空中组合出行方式，找到费用最低的路线。</p>
+        </div>
+
+        <div class="workspace">
+            <section class="panel planner" aria-labelledby="planner-title">
+                <h2 id="planner-title">规划行程</h2>
+                <form id="planner-form" aria-describedby="form-message">
+                    <div class="cities">
+                        <label for="start-city">起点<select id="start-city" required></select></label>
+                        <button class="swap" id="swap-cities" type="button" aria-label="交换起点和终点" title="交换起点和终点">⇄</button>
+                        <label for="end-city">终点<select id="end-city" required></select></label>
+                    </div>
+
+                    <fieldset class="modes" id="transport-modes" disabled>
+                        <legend>交通方式</legend>
+                        <div class="mode-options">
+                            <label><input type="checkbox" name="mode" value="1" checked> 公路</label>
+                            <label><input type="checkbox" name="mode" value="2" checked> 铁路</label>
+                            <label><input type="checkbox" name="mode" value="4" checked> 航空</label>
+                        </div>
+                    </fieldset>
+
+                    <div class="actions">
+                        <button class="primary" id="query-route" type="submit" disabled>查询最省钱路线</button>
+                        <button class="secondary" id="check-connection" type="button" disabled>判断连通</button>
+                    </div>
+                    <p class="form-message" id="form-message" role="alert" hidden></p>
+                </form>
+            </section>
+
+            <section class="panel results" aria-labelledby="results-title">
+                <h2 id="results-title">查询结果</h2>
+                <div id="result" class="result" role="status" aria-atomic="true">
+                    <div class="empty">
+                        <span class="empty-mark" aria-hidden="true">↗</span>
+                        <p>选择城市和交通方式后开始查询。</p>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+</body>
+</html>

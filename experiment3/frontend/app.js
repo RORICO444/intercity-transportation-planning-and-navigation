@@ -4,43 +4,30 @@ const planner = document.querySelector("#planner-form");
 const startCity = document.querySelector("#start-city");
 const endCity = document.querySelector("#end-city");
 const swapCities = document.querySelector("#swap-cities");
-const transportModes = document.querySelector("#transport-modes");
 const queryRoute = document.querySelector("#query-route");
 const checkConnection = document.querySelector("#check-connection");
 const formMessage = document.querySelector("#form-message");
 const result = document.querySelector("#result");
 const emptyResult = result.firstElementChild;
 const currency = new Intl.NumberFormat("zh-CN");
-const live = new URLSearchParams(location.search).get("data") === "live";
-let activeRequest;
+const useLiveService = new URLSearchParams(location.search).get("data") === "live";
 
-async function fetchJson(path, signal) {
-    let response;
-    try {
-        response = await fetch(path, { signal, headers: { Accept: "application/json" } });
-    } catch (error) {
-        if (signal?.aborted) {
-            throw error;
-        }
-        throw new Error("无法连接交通服务，请检查服务是否已启动。");
-    }
+async function fetchJson(path) {
+    const response = await fetch(path);
     if (!response.ok) {
         throw new Error(`交通服务请求失败（HTTP ${response.status}）。`);
     }
-    try {
-        return await response.json();
-    } catch {
-        throw new Error("交通服务返回了无法读取的数据。");
-    }
+    return response.json();
 }
 
-async function requestResult(action, query, signal) {
-    if (live) {
-        return fetchJson(`/api/${action}?${new URLSearchParams(query)}`, signal);
+function getQueryResult(action, startId, endId, modeMask) {
+    if (useLiveService) {
+        const params = new URLSearchParams({ startId, endId, modeMask });
+        return fetchJson(`/api/${action}?${params}`);
     }
 
-    // The preview only looks up results computed by the C++ modules.
-    const route = demoData.routes[query.startId][query.endId][query.modeMask - 1];
+    // 示例模式直接查阅 C++ 预先计算的结果，掩码从 1 开始。
+    const route = demoData.routes[startId][endId][modeMask - 1];
     if (action === "connectivity") {
         return { connected: route !== null };
     }
@@ -55,17 +42,13 @@ function setFormMessage(message = "") {
     formMessage.hidden = message === "";
 }
 
-function setActionsDisabled(disabled) {
-    queryRoute.disabled = disabled;
-    checkConnection.disabled = disabled;
+function setPlannerDisabled(disabled) {
+    for (const control of planner.elements) {
+        control.disabled = disabled;
+    }
 }
 
 function clearResult() {
-    if (activeRequest) {
-        activeRequest.abort();
-        activeRequest = undefined;
-        setActionsDisabled(false);
-    }
     setFormMessage();
     result.replaceChildren(emptyResult);
 }
@@ -90,21 +73,24 @@ function showDetail(text, className = "result-detail") {
 }
 
 function showRoute(routeText) {
-    const route = routeText.split(/ --(公路|铁路|航空)（([0-9]+)元）--> /u);
+    // C++ 的路线文本按「城市、方式、费用、下一站」的顺序拆分。
+    const routeParts = routeText.split(/ --(公路|铁路|航空)（([0-9]+)元）--> /u);
     showDetail("行进路线", "route-caption");
-    if (route.length === 1 && routeText.includes("-->")) {
+    if (routeParts.length === 1 && routeText.includes("-->")) {
         showDetail(routeText, "route-text");
         return;
     }
 
     const timeline = document.createElement("ol");
     timeline.className = "route";
-    for (let i = 0; i < route.length; i += 3) {
+    for (let i = 0; i < routeParts.length; i += 3) {
         const stop = document.createElement("li");
-        stop.textContent = route[i];
-        if (i + 3 < route.length) {
+        stop.textContent = routeParts[i];
+        if (i + 3 < routeParts.length) {
             const leg = document.createElement("small");
-            leg.textContent = `${route[i + 1]} · ${currency.format(Number(route[i + 2]))} 元`;
+            const mode = routeParts[i + 1];
+            const cost = Number(routeParts[i + 2]);
+            leg.textContent = `${mode} · ${currency.format(cost)} 元`;
             stop.append(leg);
         }
         timeline.append(stop);
@@ -114,65 +100,49 @@ function showRoute(routeText) {
 
 async function runQuery(action) {
     setFormMessage();
-    const modeMask = new FormData(planner).getAll("mode")
-        .reduce((mask, value) => mask | Number(value), 0);
+    // 公路、铁路、航空分别占一位，多选时按位或合并。
+    let modeMask = 0;
+    for (const mode of new FormData(planner).getAll("mode")) {
+        modeMask |= Number(mode);
+    }
     if (modeMask === 0) {
         setFormMessage("请至少选择一种交通方式。");
         planner.querySelector("[name=mode]").focus();
         return;
     }
 
-    const query = { startId: startCity.value, endId: endCity.value, modeMask };
-    const pair = `${startCity.selectedOptions[0].text} → ${endCity.selectedOptions[0].text}`;
-    const request = new AbortController();
-    activeRequest = request;
-    setActionsDisabled(true);
-    showSummary(pair, "正在查询…", "quiet");
+    const cityPair = `${startCity.selectedOptions[0].text} → ${endCity.selectedOptions[0].text}`;
+    setPlannerDisabled(true);
+    showSummary(cityPair, "正在查询…", "quiet");
     try {
-        const data = await requestResult(action, query, request.signal);
-        if (request.signal.aborted) {
-            return;
-        }
-        if (action === "connectivity" && typeof data?.connected === "boolean") {
-            showSummary(pair, data.connected ? "可达" : "不可达", data.connected ? "success" : "warning");
+        const data = await getQueryResult(action, startCity.value, endCity.value, modeMask);
+        if (action === "connectivity") {
+            showSummary(cityPair, data.connected ? "可达" : "不可达", data.connected ? "success" : "warning");
             showDetail(data.connected ? "所选方式可以到达目的地。" : "所选方式无法到达目的地。");
-        } else if (action === "shortest-path" && data?.success === false) {
-            showSummary(pair, "未找到路线", "warning");
-            showDetail(typeof data.errorMessage === "string" ? data.errorMessage : "没有符合条件的路线。");
-        } else if (action === "shortest-path" && data?.success === true &&
-                   Number.isSafeInteger(data.totalCost) && data.totalCost >= 0 &&
-                   typeof data.routeText === "string" && data.routeText.trim()) {
+        } else if (data.success) {
             showSummary("最低总费用", `${currency.format(data.totalCost)} 元`);
             showRoute(data.routeText);
         } else {
-            throw new Error("交通服务返回了不完整的查询结果。");
+            showSummary(cityPair, "未找到路线", "warning");
+            showDetail(data.errorMessage);
         }
-    } catch (error) {
-        if (!request.signal.aborted) {
-            showSummary(pair, "查询失败", "warning");
-            showDetail(error.message);
-        }
+    } catch {
+        showSummary(cityPair, "查询失败", "warning");
+        showDetail("请检查交通服务后重试。");
     } finally {
-        if (activeRequest === request) {
-            activeRequest = undefined;
-            setActionsDisabled(false);
-        }
+        setPlannerDisabled(false);
     }
 }
 
 async function loadCities() {
-    startCity.disabled = true;
-    endCity.disabled = true;
-    swapCities.disabled = true;
-    if (live) {
+    setPlannerDisabled(true);
+    if (useLiveService) {
         document.querySelector("#data-label").textContent = "实时服务";
         document.querySelector(".brand").href = "./index.html?data=live";
     }
     try {
-        const cities = live ? (await fetchJson("/api/cities"))?.cities : demoData.cities;
-        if (!Array.isArray(cities) || !cities.length || cities.some(city =>
-            !Number.isSafeInteger(city?.id) || city.id < 0 || typeof city.name !== "string" || !city.name.trim()
-        )) {
+        const cities = useLiveService ? (await fetchJson("/api/cities")).cities : demoData.cities;
+        if (cities.length === 0) {
             throw new Error("没有可用的城市数据。");
         }
         for (const city of cities) {
@@ -180,14 +150,10 @@ async function loadCities() {
             endCity.add(new Option(city.name, city.id));
         }
         endCity.selectedIndex = cities.length - 1;
-        startCity.disabled = false;
-        endCity.disabled = false;
-        swapCities.disabled = false;
-        transportModes.disabled = false;
-        setActionsDisabled(false);
-    } catch (error) {
+        setPlannerDisabled(false);
+    } catch {
         showSummary("城市列表", "加载失败", "warning");
-        showDetail(error.message);
+        showDetail("请检查交通服务是否提供城市列表。");
     }
 }
 

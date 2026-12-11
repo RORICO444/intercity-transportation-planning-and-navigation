@@ -19,42 +19,47 @@
 
 ```text
 experiment3/
-├── types.h                   # 公共类型，全员确认，成员A维护
-├── graph.h / graph.cpp       # 成员A：图与城市信息
-├── dijkstra.h / dijkstra.cpp # 成员B：最短路径算法
-├── path.h / path.cpp         # 成员C：路径逆转与结果输出
-├── file_io.h / file_io.cpp   # 成员D：数据文件读取
-├── main.cpp                  # 成员D：交互与程序流程
-└── data/routes.txt           # 成员D：城市及路线数据
+├── types.h                         # 公共类型，全员确认，成员A维护
+├── graph.h / graph.cpp             # 成员A：图与城市信息
+├── file_io.h / file_io.cpp         # 成员A：数据文件读取
+├── dijkstra.h / dijkstra.cpp       # 成员B：最短路径算法
+├── path.h / path.cpp               # 成员C：路径逆转与结果输出
+├── main.cpp                        # 成员D：交互与程序流程
+└── data/cities.txt、data/edges.txt # 成员A：城市及路线数据
 ```
 
 ## 三、四人代码分工
 
-### 成员 A：图存储模块
+### 成员 A：数据层模块（图存储与文件读取）
 
-**负责文件：** `types.h`、`graph.h`、`graph.cpp`
+**负责文件：** `types.h`、`graph.h/.cpp`、`file_io.h/.cpp`、`data/cities.txt`、`data/edges.txt`
 
 **需要实现：**
 
-- `TransportMode` 枚举：公路、铁路、航空、无路线。
-- `PreInfo` 前驱结构体：前驱城市编号、前驱到当前城市的交通方式。
-- `Graph` 类或结构体。
-- 城市名称与城市编号之间的转换。
-- 三个邻接矩阵，分别保存公路、铁路和航空费用。
-- 添加城市、添加有向路线、查询路线费用等函数。
+- `TransportMode` 枚举与 `PreInfo` 前驱结构体。
+- `Graph` 类：三个 `int**` 邻接矩阵，分别保存公路、铁路、航空费用，无路填 `INF`。
+- 城市名称与城市编号之间的转换（一维数组线性查找）。
+- 数据文件读取：城市文件与路线文件，出错时打印行号和原因。
 
-**建议对外接口：**
+**对外接口（已实现）：**
 
 ```cpp
-int findCity(const std::string& name) const;
-bool addCity(const std::string& name);
-bool addRoute(int from, int to, TransportMode mode, int cost);
-int getCost(int from, int to, TransportMode mode) const;
-int getCityCount() const;
-std::string getCityName(int id) const;
+class Graph {
+public:
+    Graph(int capacity);
+    int addCity(const std::string& cityName);
+    bool addRoute(int from, int to, TransportMode mode, int cost);
+    int findCity(const std::string& cityName) const;
+    int getCityCount() const;
+    bool isValidCity(int cityId) const;
+    std::string getCityName(int cityId) const;
+    int getCost(int from, int to, TransportMode mode) const;
+};
+
+Graph* loadGraph(const std::string& citiesFile, const std::string& edgesFile);
 ```
 
-**模块边界：**只负责图数据的存储和查询，不实现 Dijkstra 算法。
+**模块边界：**只负责图数据的存储、查询与文件读取，不实现 Dijkstra 算法，不做界面。
 
 ### 成员 B：最短路径算法模块
 
@@ -123,44 +128,38 @@ A市 --公路（50元）--> C市 --航空（80元）--> B市
 
 **模块边界：**只处理算法已经生成的前驱信息，不修改 Dijkstra 算法。
 
-### 成员 D：文件读取与主程序模块
+### 成员 D：主程序模块
 
-**负责文件：** `file_io.h`、`file_io.cpp`、`main.cpp`、`data/routes.txt`
+**负责文件：** `main.cpp`
 
 **需要实现：**
 
-- 编写路线数据文件的读取和解析函数。
-- 调用成员 A 的接口，将城市和路线写入图。
-- 检查费用是否合法、城市编号是否有效、路线字段是否完整。
-- 准备不少于 20 个城市、50 条有向路线的数据，包含三种交通方式及混合换乘场景。
 - 在 `main.cpp` 中实现命令行交互，串联所有模块。
-
-**建议对外接口：**
-
-```cpp
-bool loadGraph(const std::string& filename, Graph& graph);
-```
+- 调用成员 A 的 `loadGraph` 加载数据，返回空指针时打印失败信息并退出。
+- 调用成员 A 的 `findCity` 把用户输入的城市名转成编号，`getCityName` 反向显示。
+- 调用成员 B、C 的算法与输出接口，打印完整方案。
+- 按需扩充 `data/edges.txt` 中的路线数据（铁路、航空），并在报告中说明场景覆盖。
 
 **主程序调用顺序：**
 
 ```text
-读取文件
-  → 构建 Graph
+loadGraph（成员A）
   → 输入起点和终点
-  → 查找城市编号
-  → 调用 dijkstra
-  → 调用 buildPath
-  → 调用 printPath
+  → findCity（成员A）转换编号
+  → shortestPath / dijkstra（成员B）
+  → buildRouteText（成员C）
+  → 输出结果
+  → delete graph（成员A 的对象由 D 释放）
 ```
 
-**模块边界：**不重复实现图存储、最短路径算法和栈。
+**模块边界：**不重复实现图存储、文件解析、最短路径算法和栈。
 
 ## 四、模块依赖关系
 
 ```text
-成员D：文件读取、main 交互
+成员D：main 交互、串联流程
           ↓
-成员A：Graph 图数据
+成员A：文件读写 + Graph 图数据
           ↓
 成员B：Dijkstra 计算 minCost 和 preInfo
           ↓

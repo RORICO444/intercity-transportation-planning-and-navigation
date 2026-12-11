@@ -5,22 +5,6 @@
 
 #include <string>
 
-struct LoadResult {
-    bool ok;
-    int errorLine;
-    std::string message;
-};
-
-LoadResult initGraphFromFile(
-    const std::string& citiesFile,
-    const std::string& edgesFile,
-    Graph& graph
-);
-
-bool saveGraphToFile(
-    const std::string& citiesFile,
-    const std::string& edgesFile,
-    const Graph& graph
-);
+Graph* loadGraph(const std::string& citiesFile, const std::string& edgesFile);
 
 #endif

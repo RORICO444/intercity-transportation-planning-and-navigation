@@ -1,4 +1,5 @@
 #include "dijkstra.h"
+#include "min_heap.h"
 #include "path.h"
 
 namespace {
@@ -94,20 +95,25 @@ bool dijkstra(
     }
     distances[start] = 0;
 
-    bool reachable = false;
-    for (int i = 0; i < cityCount; ++i) {
-        int current = -1;
-        int minDistance = INF;
-        for (int cityId = 0; cityId < cityCount; ++cityId) {
-            if (!visited[cityId] && distances[cityId] < minDistance) {
-                current = cityId;
-                minDistance = distances[cityId];
-            }
-        }
+    int heapCapacity = cityCount;
+    if (cityCount > 1 && cityCount <= 46340) {
+        heapCapacity = cityCount * cityCount;
+    }
+    MinHeap candidateHeap(heapCapacity);
+    bool heapReady = candidateHeap.heapPush(start, 0);
 
-        if (current == -1) {
+    bool reachable = false;
+    while (heapReady && !candidateHeap.heapEmpty()) {
+        int current = -1;
+        int currentDistance = INF;
+        if (!candidateHeap.heapPop(current, currentDistance)) {
             break;
         }
+        if (current < 0 || current >= cityCount ||
+            visited[current] || currentDistance != distances[current]) {
+            continue;
+        }
+
         visited[current] = true;
         if (current == end) {
             minCost = distances[current];
@@ -138,13 +144,17 @@ bool dijkstra(
                 distances[next] = candidateCost;
                 preInfo[next].preVex = current;
                 preInfo[next].transportMode = transportMode;
+                if (!candidateHeap.heapPush(next, candidateCost)) {
+                    heapReady = false;
+                    break;
+                }
             }
         }
     }
 
     delete[] distances;
     delete[] visited;
-    return reachable;
+    return heapReady && reachable;
 }
 
 bool dijkstra(

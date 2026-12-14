@@ -30,34 +30,64 @@ experiment3/
 
 ## 三、四人代码分工
 
-### 成员 A：数据层模块（图存储与文件读取）
+### 成员 A：数据层模块（图存储、文件读取与数据）
 
 **负责文件：** `types.h`、`graph.h/.cpp`、`file_io.h/.cpp`、`data/cities.txt`、`data/edges.txt`
 
 **需要实现：**
 
-- `TransportMode` 枚举与 `PreInfo` 前驱结构体。
-- `Graph` 类：三个 `int**` 邻接矩阵，分别保存公路、铁路、航空费用，无路填 `INF`。
+- `TransportMode` 枚举、`WeightMetric` 枚举（费用/时间两套权值）与 `PreInfo` 前驱结构体。
+- `Graph` 类：三个邻接矩阵（公路/铁路/航空），每格保存两套权值（费用、时间），无路填 `INF`。
+- 当前权值选择：`setActiveMetric` / `getActiveWeight`，供上层切换“最省钱”或“最省时间”。
 - 城市名称与城市编号之间的转换（一维数组线性查找）。
-- 数据文件读取：城市文件与路线文件，出错时打印行号和原因。
+- 边遍历接口：`getEdgeCount` / `getEdgeList`，供最小生成树、统计导出使用。
+- 数据文件读取：城市文件与路线文件，出错时打印行号和原因；重复路线、未知方式、未知权值类型、字段数错误均会被拒绝。
+- 数据文件：22 个城市、118 条有向边（公路 60、铁路 38、航空 20），每条边都有费用和时间。
 
 **对外接口（已实现）：**
 
 ```cpp
+struct GraphEdge {
+    int from;
+    int to;
+    TransportMode mode;
+    int cost;
+    int time;
+};
+
 class Graph {
 public:
     Graph(int capacity);
     int addCity(const std::string& cityName);
     bool addRoute(int from, int to, TransportMode mode, int cost);
+    bool addRouteWithMetric(int from, int to, TransportMode mode, WeightMetric metric, int value);
+
     int findCity(const std::string& cityName) const;
     int getCityCount() const;
     bool isValidCity(int cityId) const;
     std::string getCityName(int cityId) const;
+
     int getCost(int from, int to, TransportMode mode) const;
+    int getWeight(int from, int to, TransportMode mode, WeightMetric metric) const;
+    int getActiveWeight(int from, int to, TransportMode mode) const;
+    void setActiveMetric(WeightMetric metric);
+    WeightMetric getActiveMetric() const;
+
+    int getEdgeCount() const;
+    int getEdgeList(GraphEdge* edges, int capacity) const;
 };
 
 Graph* loadGraph(const std::string& citiesFile, const std::string& edgesFile);
 ```
+
+**数据文件格式：**
+
+| 文件 | 每行格式 |
+|---|---|
+| `data/cities.txt` | 一个城市名，`#` 开头为注释，空行忽略 |
+| `data/edges.txt` | `起点 终点 方式 费用`（4 字段，费用）；或 `起点 终点 方式 TIME 分钟`（5 字段，时间）；方式取 `ROAD` / `RAILWAY` / `AIR` |
+
+有向边，反向需单独写一行。`getCost` 始终返回费用（路径输出用），按时间规划请用 `getActiveWeight` 并先 `setActiveMetric(WeightMetric::TIME)`。
 
 **模块边界：**只负责图数据的存储、查询与文件读取，不实现 Dijkstra 算法，不做界面。
 

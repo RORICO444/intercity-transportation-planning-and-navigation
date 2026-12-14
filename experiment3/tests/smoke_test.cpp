@@ -30,6 +30,7 @@ void removeFile(const std::string& path) {
 void testLoadFailures() {
     writeFile("tmp_cities_ok.txt", "北京\n上海\n");
     writeFile("tmp_cities_empty.txt", "");
+    writeFile("tmp_cities_dup.txt", "北京\n北京\n");
     writeFile("tmp_edges_dup.txt", "北京 上海 ROAD 100\n北京 上海 ROAD 100\n");
     writeFile("tmp_edges_city.txt", "北京 广州 ROAD 100\n");
     writeFile("tmp_edges_mode.txt", "北京 上海 SHIP 100\n");
@@ -37,6 +38,7 @@ void testLoadFailures() {
     writeFile("tmp_edges_metric.txt", "北京 上海 ROAD SPEED 100\n");
     writeFile("tmp_edges_ok.txt", "北京 上海 ROAD 100\n北京 上海 ROAD TIME 60\n");
 
+    check(loadGraph("tmp_cities_dup.txt", "tmp_edges_ok.txt") == nullptr, "duplicate city rejected");
     check(loadGraph("tmp_cities_ok.txt", "tmp_edges_dup.txt") == nullptr, "duplicate edge rejected");
     check(loadGraph("tmp_cities_ok.txt", "tmp_edges_city.txt") == nullptr, "undefined city rejected");
     check(loadGraph("tmp_cities_ok.txt", "tmp_edges_mode.txt") == nullptr, "unknown mode rejected");
@@ -56,6 +58,7 @@ void testLoadFailures() {
 
     removeFile("tmp_cities_ok.txt");
     removeFile("tmp_cities_empty.txt");
+    removeFile("tmp_cities_dup.txt");
     removeFile("tmp_edges_dup.txt");
     removeFile("tmp_edges_city.txt");
     removeFile("tmp_edges_mode.txt");
@@ -68,6 +71,12 @@ void testLoadFailures() {
 
 int main() {
     testLoadFailures();
+
+    Graph direct(4);
+    check(direct.addCity("北京") == 0, "direct add city");
+    check(direct.addCity("北京") == -1, "direct duplicate city rejected");
+    check(direct.getCityCount() == 1, "direct duplicate city not added");
+    check(direct.findCity("北京") == 0, "direct find city by name");
 
     Graph* graph = loadGraph(
         "experiment3/data/cities.txt",

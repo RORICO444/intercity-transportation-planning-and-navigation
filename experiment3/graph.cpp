@@ -75,6 +75,9 @@ int Graph::addCity(const std::string& cityName) {
     if (cityName.empty() || size >= capacity) {
         return -1;
     }
+    if (findCity(cityName) >= 0) {
+        return -1;
+    }
     city[size] = cityName;
     ++size;
     return size - 1;

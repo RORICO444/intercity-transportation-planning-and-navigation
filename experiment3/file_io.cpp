@@ -3,6 +3,11 @@
 #include <cstdio>
 #include <fstream>
 #include <sstream>
+#include <string>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace {
 
@@ -35,9 +40,10 @@ bool isSkippedLine(const std::string& line) {
     return line.empty() || line[0] == '#';
 }
 
-int countCities(const std::string& citiesFile) {
+int countCities(const std::string& citiesFile, bool& opened) {
     std::ifstream input(citiesFile.c_str());
-    if (!input.is_open()) {
+    opened = input.is_open();
+    if (!opened) {
         return 0;
     }
     int count = 0;
@@ -66,6 +72,37 @@ bool parseTransportMode(const std::string& text, TransportMode& mode) {
     return false;
 }
 
+bool parseWeightMetric(const std::string& text, WeightMetric& metric) {
+    if (text == "COST") {
+        metric = WeightMetric::COST;
+        return true;
+    }
+    if (text == "TIME") {
+        metric = WeightMetric::TIME;
+        return true;
+    }
+    return false;
+}
+
+bool parseRouteValue(const std::string& text, int& value) {
+    if (text.empty()) {
+        return false;
+    }
+    long long parsed = 0;
+    for (std::string::size_type index = 0; index < text.size(); ++index) {
+        char character = text[index];
+        if (character < '0' || character > '9') {
+            return false;
+        }
+        parsed = parsed * 10 + (character - '0');
+        if (parsed >= INF) {
+            return false;
+        }
+    }
+    value = static_cast<int>(parsed);
+    return true;
+}
+
 void reportError(const std::string& fileName, int lineNumber, const std::string& reason) {
     std::printf("%s第 %d 行：%s\n", fileName.c_str(), lineNumber, reason.c_str());
 }
@@ -73,9 +110,17 @@ void reportError(const std::string& fileName, int lineNumber, const std::string&
 }
 
 Graph* loadGraph(const std::string& citiesFile, const std::string& edgesFile) {
-    int cityCount = countCities(citiesFile);
+#ifdef _WIN32
+    SetConsoleOutputCP(65001);
+#endif
+    bool citiesOpened = false;
+    int cityCount = countCities(citiesFile, citiesOpened);
+    if (!citiesOpened) {
+        std::printf("无法打开城市文件：%s\n", citiesFile.c_str());
+        return nullptr;
+    }
     if (cityCount == 0) {
-        std::printf("无法读取城市文件：%s\n", citiesFile.c_str());
+        std::printf("城市文件中没有城市：%s\n", citiesFile.c_str());
         return nullptr;
     }
 
@@ -102,7 +147,7 @@ Graph* loadGraph(const std::string& citiesFile, const std::string& edgesFile) {
 
     std::ifstream edgeInput(edgesFile.c_str());
     if (!edgeInput.is_open()) {
-        std::printf("无法读取路线文件：%s\n", edgesFile.c_str());
+        std::printf("无法打开路线文件：%s\n", edgesFile.c_str());
         delete graph;
         return nullptr;
     }
@@ -120,11 +165,31 @@ Graph* loadGraph(const std::string& citiesFile, const std::string& edgesFile) {
         std::string fromName;
         std::string toName;
         std::string modeName;
-        int cost = 0;
-        if (!(parser >> fromName >> toName >> modeName >> cost)) {
-            reportError("路线文件", lineNumber, "格式应为：起点 终点 方式 费用");
+        std::string fourthToken;
+        std::string fifthToken;
+        std::string extraToken;
+        if (!(parser >> fromName >> toName >> modeName >> fourthToken)) {
+            reportError(
+                "路线文件",
+                lineNumber,
+                "格式应为：起点 终点 方式 费用（或 起点 终点 方式 权值类型 权值）");
             delete graph;
             return nullptr;
+        }
+        WeightMetric metric = WeightMetric::COST;
+        std::string valueText = fourthToken;
+        if (parser >> fifthToken) {
+            if (parser >> extraToken) {
+                reportError("路线文件", lineNumber, "字段过多");
+                delete graph;
+                return nullptr;
+            }
+            if (!parseWeightMetric(fourthToken, metric)) {
+                reportError("路线文件", lineNumber, "未知的权值类型 " + fourthToken);
+                delete graph;
+                return nullptr;
+            }
+            valueText = fifthToken;
         }
         int from = graph->findCity(fromName);
         int to = graph->findCity(toName);
@@ -139,12 +204,28 @@ Graph* loadGraph(const std::string& citiesFile, const std::string& edgesFile) {
             delete graph;
             return nullptr;
         }
-        if (cost < 0 || cost >= INF) {
-            reportError("路线文件", lineNumber, "费用超出范围");
+        int value = 0;
+        if (!parseRouteValue(valueText, value)) {
+            reportError(
+                "路线文件",
+                lineNumber,
+                "费用或时间必须是 0 到 " + std::to_string(INF - 1) + " 之间的整数");
             delete graph;
             return nullptr;
         }
-        graph->addRoute(from, to, mode, cost);
+        if (graph->getWeight(from, to, mode, metric) != INF) {
+            reportError(
+                "路线文件",
+                lineNumber,
+                "路线重复定义 " + fromName + " -> " + toName);
+            delete graph;
+            return nullptr;
+        }
+        if (!graph->addRouteWithMetric(from, to, mode, metric, value)) {
+            reportError("路线文件", lineNumber, "路线写入失败");
+            delete graph;
+            return nullptr;
+        }
     }
     return graph;
 }

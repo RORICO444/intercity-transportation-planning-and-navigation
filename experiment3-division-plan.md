@@ -39,9 +39,9 @@ experiment3/
 - `TransportMode` 枚举、`WeightMetric` 枚举（费用/时间两套权值）与 `PreInfo` 前驱结构体。
 - `Graph` 类：三个邻接矩阵（公路/铁路/航空），每格保存两套权值（费用、时间），无路填 `INF`。
 - 当前权值选择：`setActiveMetric` / `getActiveWeight`，供上层切换“最省钱”或“最省时间”。
-- 城市名称与城市编号之间的转换（一维数组线性查找）。
+- 城市编号是主键，城市名允许重复；按名字查编号可能得到多个结果。
 - 边遍历接口：`getEdgeCount` / `getEdgeList`，供最小生成树、统计导出使用。
-- 数据文件读取：城市文件与路线文件，出错时打印行号和原因；重复路线、未知方式、未知权值类型、字段数错误均会被拒绝。
+- 数据文件读取：城市文件与路线文件，出错时打印行号和原因；路线按城市编号引用端点，重复路线、未知方式、未知权值类型、字段数错误、编号越界均会被拒绝。
 - 数据文件：22 个城市、118 条有向边（公路 60、铁路 38、航空 20），每条边都有费用和时间。
 
 **对外接口（已实现）：**
@@ -63,6 +63,7 @@ public:
     bool addRouteWithMetric(int from, int to, TransportMode mode, WeightMetric metric, int value);
 
     int findCity(const std::string& cityName) const;
+    int findCities(const std::string& cityName, int* ids, int capacity) const;
     int getCityCount() const;
     bool isValidCity(int cityId) const;
     std::string getCityName(int cityId) const;
@@ -84,10 +85,12 @@ Graph* loadGraph(const std::string& citiesFile, const std::string& edgesFile);
 
 | 文件 | 每行格式 |
 |---|---|
-| `data/cities.txt` | 一个城市名，`#` 开头为注释，空行忽略 |
-| `data/edges.txt` | `起点 终点 方式 费用`（4 字段，费用）；或 `起点 终点 方式 TIME 分钟`（5 字段，时间）；方式取 `ROAD` / `RAILWAY` / `AIR` |
+| `data/cities.txt` | 一个城市名，`#` 开头为注释，空行忽略；**城市编号 = 有效行的顺序（从 0 开始）**，城市名允许重复 |
+| `data/edges.txt` | `起点编号 终点编号 方式 费用`（4 字段，费用）；或 `起点编号 终点编号 方式 TIME 分钟`（5 字段，时间）；方式取 `ROAD` / `RAILWAY` / `AIR` |
 
 有向边，反向需单独写一行。`getCost` 始终返回费用（路径输出用），按时间规划请用 `getActiveWeight` 并先 `setActiveMetric(WeightMetric::TIME)`。
+
+按名字查编号：`findCity` 返回编号最小的匹配（重名时只给一个）；需要全部同名城市用 `findCities(name, ids, capacity)`，返回写入个数（受 `capacity` 限制）。系统内部（算法、路线文本、前端传参）一律用编号，不依赖名字唯一。
 
 **模块边界：**只负责图数据的存储、查询与文件读取，不实现 Dijkstra 算法，不做界面。
 

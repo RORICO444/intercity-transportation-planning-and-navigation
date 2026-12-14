@@ -31,22 +31,41 @@ void testLoadFailures() {
     writeFile("tmp_cities_ok.txt", "北京\n上海\n");
     writeFile("tmp_cities_empty.txt", "");
     writeFile("tmp_cities_dup.txt", "北京\n北京\n");
-    writeFile("tmp_edges_dup.txt", "北京 上海 ROAD 100\n北京 上海 ROAD 100\n");
-    writeFile("tmp_edges_city.txt", "北京 广州 ROAD 100\n");
-    writeFile("tmp_edges_mode.txt", "北京 上海 SHIP 100\n");
-    writeFile("tmp_edges_fields.txt", "北京 上海 ROAD\n");
-    writeFile("tmp_edges_metric.txt", "北京 上海 ROAD SPEED 100\n");
-    writeFile("tmp_edges_ok.txt", "北京 上海 ROAD 100\n北京 上海 ROAD TIME 60\n");
+    writeFile("tmp_edges_dup.txt", "0 1 ROAD 100\n0 1 ROAD 100\n");
+    writeFile("tmp_edges_city.txt", "0 5 ROAD 100\n");
+    writeFile("tmp_edges_name.txt", "北京 上海 ROAD 100\n");
+    writeFile("tmp_edges_mode.txt", "0 1 SHIP 100\n");
+    writeFile("tmp_edges_fields.txt", "0 1 ROAD\n");
+    writeFile("tmp_edges_metric.txt", "0 1 ROAD SPEED 100\n");
+    writeFile("tmp_edges_ok.txt", "0 1 ROAD 100\n0 1 ROAD TIME 60\n");
+    writeFile("tmp_edges_dup_ok.txt", "0 1 ROAD 100\n");
 
-    check(loadGraph("tmp_cities_dup.txt", "tmp_edges_ok.txt") == nullptr, "duplicate city rejected");
     check(loadGraph("tmp_cities_ok.txt", "tmp_edges_dup.txt") == nullptr, "duplicate edge rejected");
-    check(loadGraph("tmp_cities_ok.txt", "tmp_edges_city.txt") == nullptr, "undefined city rejected");
+    check(loadGraph("tmp_cities_ok.txt", "tmp_edges_city.txt") == nullptr, "city id out of range rejected");
+    check(loadGraph("tmp_cities_ok.txt", "tmp_edges_name.txt") == nullptr, "city name in edges rejected");
     check(loadGraph("tmp_cities_ok.txt", "tmp_edges_mode.txt") == nullptr, "unknown mode rejected");
     check(loadGraph("tmp_cities_ok.txt", "tmp_edges_fields.txt") == nullptr, "missing field rejected");
     check(loadGraph("tmp_cities_ok.txt", "tmp_edges_metric.txt") == nullptr, "unknown metric rejected");
     check(loadGraph("tmp_cities_empty.txt", "tmp_edges_ok.txt") == nullptr, "empty cities file rejected");
     check(loadGraph("tmp_cities_missing.txt", "tmp_edges_ok.txt") == nullptr, "missing cities file rejected");
     check(loadGraph("tmp_cities_ok.txt", "tmp_edges_missing.txt") == nullptr, "missing edges file rejected");
+
+    Graph* duplicateNames = loadGraph("tmp_cities_dup.txt", "tmp_edges_dup_ok.txt");
+    check(duplicateNames != nullptr, "duplicate city names accepted");
+    if (duplicateNames != nullptr) {
+        check(duplicateNames->getCityCount() == 2, "duplicate city names both kept");
+        check(duplicateNames->getCityName(0) == "北京", "duplicate city name id 0");
+        check(duplicateNames->getCityName(1) == "北京", "duplicate city name id 1");
+        check(duplicateNames->findCity("北京") == 0, "findCity returns smallest id");
+        int ids[4] = {-1, -1, -1, -1};
+        check(duplicateNames->findCities("北京", ids, 4) == 2, "findCities returns both ids");
+        check(ids[0] == 0 && ids[1] == 1, "findCities id values");
+        int single[1] = {-1};
+        check(duplicateNames->findCities("北京", single, 1) == 1 && single[0] == 0, "findCities capacity one");
+        check(duplicateNames->findCities("北京", nullptr, 4) == 0, "findCities null output");
+        check(duplicateNames->getCost(0, 1, TransportMode::ROAD) == 100, "duplicate names edge by id");
+        delete duplicateNames;
+    }
 
     Graph* okGraph = loadGraph("tmp_cities_ok.txt", "tmp_edges_ok.txt");
     check(okGraph != nullptr, "time line accepted");
@@ -61,10 +80,12 @@ void testLoadFailures() {
     removeFile("tmp_cities_dup.txt");
     removeFile("tmp_edges_dup.txt");
     removeFile("tmp_edges_city.txt");
+    removeFile("tmp_edges_name.txt");
     removeFile("tmp_edges_mode.txt");
     removeFile("tmp_edges_fields.txt");
     removeFile("tmp_edges_metric.txt");
     removeFile("tmp_edges_ok.txt");
+    removeFile("tmp_edges_dup_ok.txt");
 }
 
 }
@@ -73,10 +94,13 @@ int main() {
     testLoadFailures();
 
     Graph direct(4);
-    check(direct.addCity("北京") == 0, "direct add city");
-    check(direct.addCity("北京") == -1, "direct duplicate city rejected");
-    check(direct.getCityCount() == 1, "direct duplicate city not added");
-    check(direct.findCity("北京") == 0, "direct find city by name");
+    check(direct.addCity("朝阳") == 0, "direct add city 0");
+    check(direct.addCity("朝阳") == 1, "direct duplicate name allowed");
+    check(direct.getCityCount() == 2, "direct duplicate city count");
+    int directIds[2] = {-1, -1};
+    check(direct.findCities("朝阳", directIds, 2) == 2, "direct findCities");
+    check(directIds[0] == 0 && directIds[1] == 1, "direct findCities ids");
+    check(direct.findCity("朝阳") == 0, "direct findCity returns first");
 
     Graph* graph = loadGraph(
         "experiment3/data/cities.txt",
@@ -91,12 +115,16 @@ int main() {
     check(graph->getEdgeCount() >= 50, "edge count");
     check(graph->getEdgeCount() == 118, "edge count 118");
 
+    check(graph->findCity("北京") == 0, "beijing id 0");
+    check(graph->findCity("上海") == 1, "shanghai id 1");
+    check(graph->findCity("广州") == 2, "guangzhou id 2");
+    check(graph->findCity("不存在") == -1, "find missing city");
+
     int beijing = graph->findCity("北京");
     int tianjin = graph->findCity("天津");
     int guangzhou = graph->findCity("广州");
     int harbin = graph->findCity("哈尔滨");
     check(beijing >= 0 && tianjin >= 0 && guangzhou >= 0 && harbin >= 0, "find city");
-    check(graph->findCity("不存在") == -1, "find missing city");
 
     check(graph->getCost(beijing, tianjin, TransportMode::ROAD) == 120, "road cost");
     check(graph->getWeight(beijing, tianjin, TransportMode::ROAD, WeightMetric::TIME) == 72, "road time");

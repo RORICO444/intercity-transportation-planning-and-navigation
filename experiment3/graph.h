@@ -31,6 +31,7 @@ public:
     );
 
     int findCity(const std::string& cityName) const;
+    int findCities(const std::string& cityName, int* ids, int capacity) const;
     int getCityCount() const;
     bool isValidCity(int cityId) const;
     std::string getCityName(int cityId) const;

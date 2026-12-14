@@ -75,9 +75,6 @@ int Graph::addCity(const std::string& cityName) {
     if (cityName.empty() || size >= capacity) {
         return -1;
     }
-    if (findCity(cityName) >= 0) {
-        return -1;
-    }
     city[size] = cityName;
     ++size;
     return size - 1;
@@ -117,6 +114,20 @@ int Graph::findCity(const std::string& cityName) const {
         }
     }
     return -1;
+}
+
+int Graph::findCities(const std::string& cityName, int* ids, int capacity) const {
+    if (ids == nullptr || capacity <= 0) {
+        return 0;
+    }
+    int written = 0;
+    for (int index = 0; index < size && written < capacity; ++index) {
+        if (city[index] == cityName) {
+            ids[written] = index;
+            ++written;
+        }
+    }
+    return written;
 }
 
 int Graph::getCityCount() const {

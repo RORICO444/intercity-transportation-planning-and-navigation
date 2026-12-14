@@ -84,6 +84,25 @@ bool parseWeightMetric(const std::string& text, WeightMetric& metric) {
     return false;
 }
 
+bool parseCityId(const std::string& text, int& cityId) {
+    if (text.empty()) {
+        return false;
+    }
+    long long parsed = 0;
+    for (std::string::size_type index = 0; index < text.size(); ++index) {
+        char character = text[index];
+        if (character < '0' || character > '9') {
+            return false;
+        }
+        parsed = parsed * 10 + (character - '0');
+        if (parsed > INF) {
+            return false;
+        }
+    }
+    cityId = static_cast<int>(parsed);
+    return true;
+}
+
 bool parseRouteValue(const std::string& text, int& value) {
     if (text.empty()) {
         return false;
@@ -137,12 +156,11 @@ Graph* loadGraph(const std::string& citiesFile, const std::string& edgesFile) {
         if (isSkippedLine(cityName)) {
             continue;
         }
-        if (graph->findCity(cityName) >= 0) {
-            reportError("城市文件", lineNumber, "城市重复定义 " + cityName);
+        if (graph->addCity(cityName) < 0) {
+            reportError("城市文件", lineNumber, "城市数量超过容量或城市名为空");
             delete graph;
             return nullptr;
         }
-        graph->addCity(cityName);
     }
 
     std::ifstream edgeInput(edgesFile.c_str());
@@ -162,17 +180,17 @@ Graph* loadGraph(const std::string& citiesFile, const std::string& edgesFile) {
             continue;
         }
         std::istringstream parser(edgeText);
-        std::string fromName;
-        std::string toName;
+        std::string fromText;
+        std::string toText;
         std::string modeName;
         std::string fourthToken;
         std::string fifthToken;
         std::string extraToken;
-        if (!(parser >> fromName >> toName >> modeName >> fourthToken)) {
+        if (!(parser >> fromText >> toText >> modeName >> fourthToken)) {
             reportError(
                 "路线文件",
                 lineNumber,
-                "格式应为：起点 终点 方式 费用（或 起点 终点 方式 权值类型 权值）");
+                "格式应为：起点编号 终点编号 方式 费用（或 起点编号 终点编号 方式 权值类型 权值）");
             delete graph;
             return nullptr;
         }
@@ -191,10 +209,21 @@ Graph* loadGraph(const std::string& citiesFile, const std::string& edgesFile) {
             }
             valueText = fifthToken;
         }
-        int from = graph->findCity(fromName);
-        int to = graph->findCity(toName);
-        if (from < 0 || to < 0) {
-            reportError("路线文件", lineNumber, "未定义的城市 " + fromName + " 或 " + toName);
+        int from = -1;
+        int to = -1;
+        if (!parseCityId(fromText, from) || !parseCityId(toText, to)) {
+            reportError(
+                "路线文件",
+                lineNumber,
+                "城市编号必须是整数：" + fromText + " 或 " + toText);
+            delete graph;
+            return nullptr;
+        }
+        if (!graph->isValidCity(from) || !graph->isValidCity(to)) {
+            reportError(
+                "路线文件",
+                lineNumber,
+                "城市编号超出范围：" + fromText + " 或 " + toText);
             delete graph;
             return nullptr;
         }
@@ -217,7 +246,7 @@ Graph* loadGraph(const std::string& citiesFile, const std::string& edgesFile) {
             reportError(
                 "路线文件",
                 lineNumber,
-                "路线重复定义 " + fromName + " -> " + toName);
+                "路线重复定义 " + fromText + " -> " + toText);
             delete graph;
             return nullptr;
         }

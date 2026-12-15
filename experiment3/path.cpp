@@ -51,8 +51,8 @@ bool isValidCityId(const Graph& graph, int cityId) {
     return cityId >= 0 && cityId < graph.getCityCount();
 }
 
-bool isRouteAvailable(int cost) {
-    return cost >= 0 && cost < INF;
+bool isRouteAvailable(int weight) {
+    return weight >= 0 && weight < INF;
 }
 
 const char* getTransportModeName(TransportMode transportMode) {
@@ -114,14 +114,17 @@ bool buildRouteText(
 
     std::ostringstream route;
     route << graph.getCityName(start);
+    const char* weightUnit = graph.getActiveMetric() == WeightMetric::TIME
+        ? "分钟"
+        : "元";
     int previous = start;
     while (pathStack.pop(step)) {
-        int cost = graph.getCost(previous, step.cityId, step.transportMode);
-        if (!isRouteAvailable(cost)) {
+        int weight = graph.getActiveWeight(previous, step.cityId, step.transportMode);
+        if (!isRouteAvailable(weight)) {
             return false;
         }
         route << " --" << getTransportModeName(step.transportMode)
-            << "（" << cost << "元）--> "
+            << "（" << weight << weightUnit << "）--> "
             << graph.getCityName(step.cityId);
         previous = step.cityId;
     }

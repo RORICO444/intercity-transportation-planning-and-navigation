@@ -12,7 +12,7 @@
 New-Item -ItemType Directory -Force experiment3/build | Out-Null
 g++ -std=c++11 -Wall -Wextra -I experiment3 `
     experiment3/frontend/transit_cli.cpp experiment3/file_io.cpp experiment3/graph.cpp `
-    experiment3/dijkstra.cpp experiment3/path.cpp experiment3/min_heap.cpp `
+    experiment3/dijkstra.cpp experiment3/shortest_path.cpp experiment3/path.cpp experiment3/min_heap.cpp `
     experiment3/connectivity.cpp -o experiment3/build/transit_cli.exe
 node experiment3/frontend/server.js
 ```

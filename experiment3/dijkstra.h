@@ -21,7 +21,7 @@ bool dijkstra(
     const Graph& graph,
     int start,
     int end,
-    int& minCost,
+    int& minWeight,
     PreInfo preInfo[]
 );
 
@@ -30,7 +30,7 @@ bool dijkstra(
     int start,
     int end,
     int modeMask,
-    int& minCost,
+    int& minWeight,
     PreInfo preInfo[]
 );
 

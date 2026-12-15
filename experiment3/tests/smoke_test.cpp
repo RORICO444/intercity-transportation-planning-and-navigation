@@ -88,10 +88,62 @@ void testLoadFailures() {
     removeFile("tmp_edges_dup_ok.txt");
 }
 
+void testWeightMetrics() {
+    Graph graph(3);
+    graph.addCity("甲");
+    graph.addCity("乙");
+    graph.addCity("丙");
+
+    graph.addRoute(0, 1, TransportMode::ROAD, 80);
+    graph.addRouteWithMetric(0, 1, TransportMode::ROAD, WeightMetric::TIME, 30);
+    graph.addRoute(0, 1, TransportMode::RAILWAY, 60);
+    graph.addRouteWithMetric(0, 1, TransportMode::RAILWAY, WeightMetric::TIME, 40);
+    graph.addRoute(0, 1, TransportMode::AIR, 100);
+    graph.addRouteWithMetric(0, 1, TransportMode::AIR, WeightMetric::TIME, 20);
+    graph.addRoute(0, 2, TransportMode::ROAD, 10);
+    graph.addRouteWithMetric(0, 2, TransportMode::ROAD, WeightMetric::TIME, 15);
+    graph.addRoute(2, 1, TransportMode::ROAD, 10);
+    graph.addRouteWithMetric(2, 1, TransportMode::ROAD, WeightMetric::TIME, 15);
+
+    ShortestPathResult costPath = shortestPath(graph, 0, 1, ALL_MODE_MASK);
+    check(costPath.success && costPath.totalCost == 20, "cost metric total");
+    check(
+        costPath.routeText == "甲 --公路（10元）--> 丙 --公路（10元）--> 乙",
+        "cost metric route and unit");
+
+    graph.setActiveMetric(WeightMetric::TIME);
+    ShortestPathResult timePath = shortestPath(graph, 0, 1, ALL_MODE_MASK);
+    ShortestPathResult roadPath = shortestPath(graph, 0, 1, ROAD_MODE_MASK);
+    ShortestPathResult railwayPath = shortestPath(graph, 0, 1, RAILWAY_MODE_MASK);
+    ShortestPathResult airPath = shortestPath(graph, 0, 1, AIR_MODE_MASK);
+    check(timePath.success && timePath.totalCost == 20, "time metric total");
+    check(timePath.routeText == "甲 --航空（20分钟）--> 乙", "time metric route and unit");
+    check(roadPath.success && roadPath.totalCost == 30, "time metric road");
+    check(railwayPath.success && railwayPath.totalCost == 40, "time metric railway");
+    check(airPath.success && airPath.totalCost == 20, "time metric air");
+
+    PreInfo preInfo[3];
+    int totalWeight = -1;
+    check(
+        dijkstra(graph, 0, 1, ALL_MODE_MASK, totalWeight, preInfo) && totalWeight == 20,
+        "dijkstra uses active metric");
+    check(
+        preInfo[1].preVex == 0 && preInfo[1].transportMode == TransportMode::AIR,
+        "dijkstra stores time route predecessor");
+
+    Graph costOnlyGraph(2);
+    costOnlyGraph.addCity("起点");
+    costOnlyGraph.addCity("终点");
+    costOnlyGraph.addRoute(0, 1, TransportMode::ROAD, 10);
+    costOnlyGraph.setActiveMetric(WeightMetric::TIME);
+    check(!shortestPath(costOnlyGraph, 0, 1, ALL_MODE_MASK).success, "missing time weight rejected");
+}
+
 }
 
 int main() {
     testLoadFailures();
+    testWeightMetrics();
 
     Graph direct(4);
     check(direct.addCity("朝阳") == 0, "direct add city 0");

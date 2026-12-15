@@ -1,29 +1,24 @@
 #include "dijkstra.h"
 #include "min_heap.h"
-#include "path.h"
 
 namespace {
-
-bool isValidCityId(const Graph& graph, int cityId) {
-    return cityId >= 0 && cityId < graph.getCityCount();
-}
 
 bool isValidModeMask(int modeMask) {
     return (modeMask & ALL_MODE_MASK) != 0 &&
         (modeMask & ~ALL_MODE_MASK) == 0;
 }
 
-bool isRouteAvailable(int cost) {
-    return cost >= 0 && cost < INF;
+bool isRouteAvailable(int weight) {
+    return weight >= 0 && weight < INF;
 }
 
-bool findCheapestRoute(
+bool findLightestRoute(
     const Graph& graph,
     int from,
     int to,
     int modeMask,
-    int& cheapestCost,
-    TransportMode& cheapestMode
+    int& lightestWeight,
+    TransportMode& lightestMode
 ) {
     const TransportMode modes[] = {
         TransportMode::ROAD,
@@ -36,28 +31,19 @@ bool findCheapestRoute(
         AIR_MODE_MASK
     };
 
-    cheapestCost = INF;
-    cheapestMode = TransportMode::NONE;
+    lightestWeight = INF;
+    lightestMode = TransportMode::NONE;
     for (int i = 0; i < 3; ++i) {
         if ((modeMask & modeMasks[i]) == 0) {
             continue;
         }
-        int cost = graph.getCost(from, to, modes[i]);
-        if (isRouteAvailable(cost) && cost < cheapestCost) {
-            cheapestCost = cost;
-            cheapestMode = modes[i];
+        int weight = graph.getActiveWeight(from, to, modes[i]);
+        if (isRouteAvailable(weight) && weight < lightestWeight) {
+            lightestWeight = weight;
+            lightestMode = modes[i];
         }
     }
-    return cheapestMode != TransportMode::NONE;
-}
-
-ShortestPathResult createFailureResult(const std::string& errorMessage) {
-    ShortestPathResult result;
-    result.success = false;
-    result.totalCost = INF;
-    result.routeText = "";
-    result.errorMessage = errorMessage;
-    return result;
+    return lightestMode != TransportMode::NONE;
 }
 
 }
@@ -67,13 +53,13 @@ bool dijkstra(
     int start,
     int end,
     int modeMask,
-    int& minCost,
+    int& minWeight,
     PreInfo preInfo[]
 ) {
-    minCost = INF;
+    minWeight = INF;
     int cityCount = graph.getCityCount();
-    if (preInfo == nullptr || !isValidCityId(graph, start) ||
-        !isValidCityId(graph, end) || !isValidModeMask(modeMask)) {
+    if (preInfo == nullptr || !graph.isValidCity(start) ||
+        !graph.isValidCity(end) || !isValidModeMask(modeMask)) {
         return false;
     }
 
@@ -83,7 +69,7 @@ bool dijkstra(
     }
 
     if (start == end) {
-        minCost = 0;
+        minWeight = 0;
         return true;
     }
 
@@ -116,7 +102,7 @@ bool dijkstra(
 
         visited[current] = true;
         if (current == end) {
-            minCost = distances[current];
+            minWeight = distances[current];
             reachable = true;
             break;
         }
@@ -125,26 +111,26 @@ bool dijkstra(
             if (visited[next]) {
                 continue;
             }
-            int routeCost;
+            int routeWeight;
             TransportMode transportMode;
-            if (!findCheapestRoute(
+            if (!findLightestRoute(
                     graph,
                     current,
                     next,
                     modeMask,
-                    routeCost,
+                    routeWeight,
                     transportMode)) {
                 continue;
             }
-            if (distances[current] > INF - routeCost) {
+            if (distances[current] > INF - routeWeight) {
                 continue;
             }
-            int candidateCost = distances[current] + routeCost;
-            if (candidateCost < distances[next]) {
-                distances[next] = candidateCost;
+            int candidateWeight = distances[current] + routeWeight;
+            if (candidateWeight < distances[next]) {
+                distances[next] = candidateWeight;
                 preInfo[next].preVex = current;
                 preInfo[next].transportMode = transportMode;
-                if (!candidateHeap.heapPush(next, candidateCost)) {
+                if (!candidateHeap.heapPush(next, candidateWeight)) {
                     heapReady = false;
                     break;
                 }
@@ -161,55 +147,8 @@ bool dijkstra(
     const Graph& graph,
     int start,
     int end,
-    int& minCost,
+    int& minWeight,
     PreInfo preInfo[]
 ) {
-    return dijkstra(graph, start, end, ALL_MODE_MASK, minCost, preInfo);
-}
-
-ShortestPathResult shortestPath(
-    const Graph& graph,
-    int startId,
-    int endId,
-    int modeMask
-) {
-    if (!isValidCityId(graph, startId) || !isValidCityId(graph, endId)) {
-        return createFailureResult("起点或终点城市编号无效");
-    }
-    if (!isValidModeMask(modeMask)) {
-        return createFailureResult("交通方式筛选值无效");
-    }
-
-    int cityCount = graph.getCityCount();
-    PreInfo* preInfo = new PreInfo[cityCount];
-    int totalCost;
-    bool reachable = dijkstra(
-        graph,
-        startId,
-        endId,
-        modeMask,
-        totalCost,
-        preInfo
-    );
-    if (!reachable) {
-        delete[] preInfo;
-        return createFailureResult("没有符合筛选条件的可达路线");
-    }
-
-    ShortestPathResult result;
-    result.success = buildRouteText(
-        graph,
-        startId,
-        endId,
-        preInfo,
-        result.routeText
-    );
-    delete[] preInfo;
-    if (!result.success) {
-        return createFailureResult("路线还原失败");
-    }
-
-    result.totalCost = totalCost;
-    result.errorMessage = "";
-    return result;
+    return dijkstra(graph, start, end, ALL_MODE_MASK, minWeight, preInfo);
 }
